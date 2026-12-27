@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="description" content="ListDiff 双表核对。粘贴两列 Excel 或 WPS 编号，找差异、提取交集、去重，按原始行号复核。在本机离线运行。Compare two lists locally in your browser.">
+<meta name="theme-color" content="#f6f8f8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23096654'/%3E%3Cpath d='M8 10h14M8 17h9M8 24h5M18 23l3 3 8-10' stroke='white' fill='none' stroke-linecap='round' stroke-width='3'/%3E%3C/svg%3E">
+<title>ListDiff · 双表核对</title>
+<style>
+:root{--ink:#152e34;--muted:#52686e;--light:#687e83;--line:#d8e3e4;--green:#086853;--pale:#e5f5ef;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f8;color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft Yahei",sans-serif}
+button,textarea,input{font:inherit;color:inherit}
+h1,h2,p{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline}
+svg{display:block;flex-shrink:0}
+.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:1220px;padding:0 42px;margin:auto}
+.flex{display:flex;align-items:center;gap:12px}
+.between{justify-content:space-between}
+.bar{background:#fff;border-bottom:1px solid var(--line)}
+header{height:72px}
+.logo{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:760}
+.logo svg{width:35px;height:35px}
+.priv{gap:6px;font-size:13px;color:var(--green);font-weight:550}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:39px;font-weight:570;font-size:14px;background:white;border:1px solid #ccdadc;border-radius:9px;padding:7px 14px;cursor:pointer;line-height:1.35}
+button:hover:not(:disabled),.btn:hover{background:#eff5f5;border-color:#a3babc}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #419b88;outline-offset:3px}
+button:disabled{opacity:.48;cursor:default}
+#lang{font:600 13px system-ui;height:33px;min-height:33px;padding:0 10px;margin-left:6px}
+.intro{margin-top:38px;gap:18px;flex-wrap:wrap}
+.intro h1{font-size:clamp(27px,3vw,36px);line-height:1.25;letter-spacing:-.8px;font-weight:730}
+.intro p{margin:9px 0 0;color:var(--muted)}
+.actions{gap:9px}
+.modebar{margin:28px 0 17px}
+.modes{background:#e6ecee;display:flex;gap:3px;padding:4px;border-radius:12px;min-width:0}
+.mode{border:1px solid transparent;min-height:37px;background:none;padding:6px 16px;color:#465d64;white-space:nowrap;gap:8px}
+.mode[aria-pressed=true]{box-shadow:0 1px 4px #243e4515;border-color:#cfdddb;background:#fff;color:var(--green)}
+.mode svg{width:25px;height:19px}
+.mode:hover:not(:disabled){border-color:transparent;background:#f7faf9}
+.toggle{gap:9px;font-size:14px;font-weight:550;cursor:pointer}
+.toggle input{appearance:none;position:relative;margin:0;width:34px;height:20px;border-radius:12px;cursor:pointer;background:#819496}
+.toggle input:checked{background:var(--green)}
+.toggle input:before{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:white}
+.toggle input:checked:before{left:17px}
+.tools{display:grid;grid-template-columns:1fr 1fr 1.08fr;gap:16px}
+.panel{min-width:0;display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #d3dfe0;border-radius:15px;box-shadow:0 3px 6px #14374104}
+.panel:focus-within{border-color:#4c978a;box-shadow:0 0 0 3px #0a806514}
+.panel.invalid{border-color:#b45327}
+.panelhead{font-weight:630;gap:9px;height:61px;padding:0 18px;border-bottom:1px solid #e5ecec;font-size:16px}
+.tag{font:650 15px var(--mono);display:grid;place-items:center;width:27px;height:27px;border-radius:7px;background:#e7efff;color:#305ea5}
+.b .tag{background:#f1ebfd;color:#7954aa}
+.res .tag{background:#0e775f;color:white}
+.res{border-color:#acd4c7}
+.res .panelhead{background:#ecf8f3;border-color:#cce7dd;color:#0c5f4d}
+.count{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
+.res .count{color:var(--green);font-weight:700}
+.editor{display:flex;overflow:hidden;height:clamp(242px,33vh,348px);position:relative}
+.lines,textarea{font:16px/28px var(--mono);padding:14px 12px;margin:0;border:0;white-space:pre}
+.lines{font-size:12px;flex:none;overflow:hidden;min-width:42px;user-select:none;color:#7b8f97;background:#f8fafb;border-right:1px solid #eff3f4;text-align:right;padding:0}
+.lines div{padding-top:14px}
+textarea{outline:none;resize:none;min-width:0;flex:1;background:none;display:block;overflow:auto;tab-size:4;color:#203d47}
+textarea::placeholder{font-size:14px;color:#73878b;white-space:pre-wrap}
+textarea::selection{background:#bcf2df;color:#102c25}
+.res .lines{background:#f4faf7;border-color:#eaf4ef}
+#out{color:#095847}
+.foot{border-top:1px solid #e5ebed;min-height:63px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;gap:6px}
+.hint{font-size:12px;color:#567079}
+.ghost{background:none;border-color:transparent;color:#50646a;font-size:13px;padding:6px 8px;min-height:33px}
+.primary{background:var(--green);border-color:var(--green);color:white;flex:1}
+.primary:hover:not(:disabled){background:#064b40;border-color:#064b40}
+#save{padding-inline:10px;font-size:13px}
+#alert{background:#fff4e6;color:#8a400b;padding:12px 16px;border-radius:10px;margin-bottom:14px}
+[hidden]{display:none!important}
+#status:not(:empty){color:var(--green);margin:12px 0;font-weight:600}
+.ledger{margin:18px 0 0;border-radius:13px;background:white;border:1px solid var(--line);overflow:hidden}
+summary{cursor:pointer;list-style:none;padding:17px 19px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+summary::-webkit-details-marker{display:none}
+summary:focus-visible{outline-offset:-4px}
+.detailsbtn{color:var(--green);font-weight:600;font-size:14px;gap:5px}
+details[open] .arrow{transform:rotate(180deg)}
+#stats{gap:9px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+#stats b{font:650 16px var(--mono);color:var(--ink);margin-left:4px}
+#stats .final,#stats .final b{color:var(--green);font-weight:700}
+#stats .sep{color:#9aaeb1}
+.logbar{padding:12px 18px;flex-wrap:wrap;border-top:1px solid var(--line)}
+#filter{border:1px solid #cddbdd;border-radius:7px;padding:7px 10px;max-width:100%;width:235px;background:white;font-size:14px}
+#filter:focus{outline:2px solid var(--green)}
+th,td{text-align:left;font-size:14px;padding:9px 18px;border-top:1px solid #e7eeee;overflow-wrap:anywhere}
+td:nth-child(2){font-family:var(--mono);white-space:pre-wrap}
+td:first-child{color:var(--muted)}
+th{font-weight:600;background:#f6f9f9}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th:first-child{width:23%}th:last-child{width:30%}
+.yes{color:#077055}.no{color:#915527}
+.pager{justify-content:center;border-top:1px solid var(--line);padding:10px;font-size:13px}
+.info{display:flex;gap:8px;color:#526b70;font-size:13px;margin:18px 2px 34px}
+.info svg{margin-top:1px}
+footer{border-top:1px solid var(--line);padding:17px 1px 30px;margin:0;font-size:13px;color:var(--muted);flex-wrap:wrap}
+footer a{display:inline-flex;align-items:center;gap:3px}
+footer .icon{width:15px;height:15px}
+@media(max-width:980px){
+.wrap{padding:0 24px}.tools{gap:10px}.foot{padding:10px}.panelhead{padding:0 13px}.hint{font-size:11px}
+.res .foot button{padding:6px 9px;font-size:13px}
+}
+@media(max-width:780px){
+.wrap{padding:0 17px}header{height:60px}.logo{font-size:21px}.logo svg{height:30px;width:30px}
+.intro{margin-top:24px;gap:14px}.intro p{font-size:14px;margin-top:6px}.actions{gap:8px}
+.modebar{margin:19px 0 13px;flex-wrap:wrap}.modes{width:100%}.mode{padding:7px 2px;flex:1;font-size:13px;gap:4px}
+.tools{grid-template-columns:1fr 1fr;gap:12px}.res{grid-column:1/-1}.editor{height:172px}
+.panelhead{height:48px;font-size:15px;gap:7px}.foot{min-height:48px;padding:5px 10px}.res .foot{padding:10px;gap:9px}
+.hint{font-size:12px}.priv{font-size:12px}.info{margin-bottom:24px}
+summary{padding:13px}#stats{font-size:13px;gap:6px}#stats b{font-size:14px}
+.logbar{padding:10px}th,td{padding:8px 10px;font-size:13px}.ledger{margin-top:12px}
+}
+@media(max-width:580px){.tools{grid-template-columns:1fr}.editor{height:150px}.mode svg{width:21px}.priv{gap:3px}#lang{margin-left:0;padding:0 8px}.actions{width:100%}.actions button{flex:1}.toggle{font-size:13px}.logbar input{width:100%}#filter{width:100%}.count{font-size:12px}}
+@media(max-width:374px){.mode svg,.priv svg{display:none}.priv{font-size:11px}.mode{font-size:12px}.wrap{padding:0 12px}header .flex{gap:6px}#stats{gap:5px}#stats b{margin:0 0 0 2px}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
+<symbol id="lock" viewBox="0 0 24 24"><path d="M12 2.5 20 6v6c0 5-5 8.5-8 9.5-3-1-8-4.5-8-9.5V6z"/><path d="m8.5 12 2.3 2.3L16 9"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></symbol>
+<symbol id="sample" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM3 9h18m-18 5h18M10 9v11"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></symbol>
+<symbol id="sheets" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 00-2-2H5a2 2 0 00-2 2v9a2 2 0 002 2"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7" stroke-width="2.5"/></symbol>
+<symbol id="notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+<clipPath id="lens"><circle cx="10" cy="11" r="9"/></clipPath>
+<symbol id="rings" viewBox="0 0 30 22"><g stroke="currentColor" stroke-width="1.5" fill="none"><circle cx="10" cy="11" r="9"/><circle cx="20" cy="11" r="9"/></g></symbol>
+</defs></svg>
+<div class="bar"><header class="wrap flex between">
+<div class="logo flex"><svg aria-hidden="true" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#086853"/><path d="M8 10h14M8 17h9M8 24h5" stroke="white" stroke-linecap="round" stroke-width="3"/><path d="m18 23 3 3 8-10" stroke="#90f3cb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>ListDiff</div>
+<div class="flex"><div class="flex priv"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span data-en="Processed locally">仅在本机处理</span></div><button id="lang" lang="en">EN</button></div>
+</header></div>
+<main class="wrap">
+<div class="intro flex between">
+<div><h1 data-en="Compare two lists">双表核对</h1><p data-en="Paste one column per list from Excel or WPS, without headers. Results update as you type.">从 Excel 或 WPS 各粘贴一列，不含表头。输入后自动核对。</p></div>
+<div class="actions flex"><button id="demo"><svg aria-hidden="true" class="icon"><use href="#sample"/></svg><span data-en="Load example">载入示例</span></button><button id="reset"><svg class="icon" aria-hidden="true"><use href="#trash"/></svg><span data-en="Clear both">清空两表</span></button></div>
+</div>
+<div class="modebar flex between">
+<div class="modes" role="group" id="modes" aria-label="核对方式">
+<button class="mode" data-mode="a-b" aria-pressed="true"><svg viewBox="0 0 30 22" aria-hidden="true"><path fill="currentColor" d="M15 3.52a9 9 0 1 0 0 14.96 9 9 0 0 1 0-14.96"/><use href="#rings"/></svg><span data-en="A only">A 独有</span></button>
+<button class="mode" data-mode="b-a" aria-pressed="false"><svg viewBox="0 0 30 22" aria-hidden="true"><path fill="currentColor" d="M15 3.52a9 9 0 1 1 0 14.96 9 9 0 0 0 0-14.96"/><use href="#rings"/></svg><span data-en="B only">B 独有</span></button>
+<button class="mode" data-mode="intersection" aria-pressed="false"><svg viewBox="0 0 30 22" aria-hidden="true"><circle cx="20" cy="11" r="9" clip-path="url(#lens)" fill="currentColor"/><use href="#rings"/></svg><span data-en="Both">两表共有</span></button>
+</div>
+<label class="toggle flex"><input type="checkbox" id="uniq" checked><span data-en="Keep first occurrence only">重复编号只保留首次</span></label>
+</div>
+<div id="alert" role="alert" hidden></div>
+<div class="tools">
+<section class="panel a">
+<label class="panelhead flex" for="a"><span class="tag">A</span><span data-en="List A">列表 A</span><span class="count" id="an"></span></label>
+<div class="editor"><div class="lines" aria-hidden="true"><div></div></div><textarea id="a" rows="7" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
+<div class="foot"><span class="hint" id="ah"></span><button id="aClear" class="ghost" data-en="Clear">清空</button></div>
+</section>
+<section class="panel b">
+<label class="panelhead flex" for="b"><span class="tag">B</span><span data-en="List B">列表 B</span><span class="count" id="bn"></span></label>
+<div class="editor"><div class="lines" aria-hidden="true"><div></div></div><textarea id="b" rows="7" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
+<div class="foot"><span class="hint" id="bh"></span><button id="bClear" class="ghost" data-en="Clear">清空</button></div>
+</section>
+<section class="panel res">
+<label class="panelhead flex" for="out"><span class="tag"><svg aria-hidden="true" class="icon"><use href="#ok"/></svg></span><span data-en="Result">核对结果</span><span class="count" id="on"></span></label>
+<div class="editor"><div class="lines" aria-hidden="true"><div></div></div><textarea id="out" rows="7" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea></div>
+<div class="foot"><button id="copy" class="primary"><svg class="icon" aria-hidden="true"><use href="#sheets"/></svg><span data-en="Copy results">复制结果</span></button><button id="save"><svg class="icon" aria-hidden="true"><use href="#download"/></svg><span data-en="Save TXT">下载 TXT</span></button></div>
+</section>
+</div>
+<div id="status" role="status"></div>
+<details class="ledger" id="ledger"><summary><span class="flex" id="stats" aria-live="polite" aria-atomic="true"></span><span class="detailsbtn flex"><span data-en="Row details">逐行明细</span><svg class="icon arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+<div class="logbar flex between"><input id="filter" type="search" autocomplete="off" spellcheck="false"><label class="toggle flex"><input type="checkbox" id="excluded"><span data-en="Only excluded rows">只看未保留行</span></label></div>
+<table><thead><tr><th id="source"></th><th data-en="Value">编号</th><th data-en="Decision">处理原因</th></tr></thead><tbody id="log"></tbody></table>
+<div class="pager flex"><button class="ghost" id="prev" data-en="Previous">上一页</button><span id="page" aria-live="polite"></span><button class="ghost" id="next" data-en="Next">下一页</button></div></details>
+<div class="info"><svg aria-hidden="true" class="icon"><use href="#notice"/></svg><span data-en="Exact, case-sensitive text. Blank lines and surrounding spaces are ignored. A match applies to every occurrence. To preserve leading zeros, format the destination column as Text before pasting.">按文本精确匹配，区分大小写，忽略空行和首尾空格。命中一个编号会匹配该编号的所有行。回填前将目标列设为「文本」，以保留前导零。</span></div>
+<footer class="flex between"><span>ListDiff 1.0.0　·　MIT</span><a href="https://github.com/MorganYHai1998/listdiff" target="_blank" rel="noopener noreferrer"><span data-en="Source &amp; feedback on GitHub">GitHub 源码与反馈</span> <svg class="icon" aria-hidden="true"><use href="#go"/></svg></a></footer>
+</main>
+<noscript>请在浏览器启用 JavaScript。This page requires JavaScript.</noscript>
+<script id="core">
+'use strict';
+/** Use strings throughout. Physical line numbers survive trimming and blank rows. */
+function parseColumn(text, column) {
+  const cells = [];
+  const parts = text.split(/\r\n?|\n/);
+  for (let i = 0; i < parts.length; i++) {
+    const value = parts[i].trim();
+    const code = parts[i].includes('\t') ? 'MULTI_COLUMN'
+      : /^[=+@-]/.test(value) ? 'UNSAFE_PREFIX' : null;
+    if (code) throw Object.assign(new Error(code), {code, column, line: i + 1});
+    if (value) cells.push({line: i + 1, value});
+  }
+  return cells;
+}
+
+function compare(aText, bText, {mode = 'a-b', unique = false} = {}) {
+  if (!['a-b', 'b-a', 'intersection'].includes(mode)) throw new RangeError('Unknown operation');
+  const a = parseColumn(aText, 'A'), b = parseColumn(bText, 'B');
+  const [source, reference] = mode === 'b-a' ? [b, a] : [a, b];
+  const lookup = new Set(reference.map(r => r.value));
+  const emitted = new Set(), values = [], rows = [];
+  let skipped = 0, duplicates = 0;
+  for (const {line, value} of source) {
+    const found = lookup.has(value);
+    let reason = 'keep';
+    if (found !== (mode === 'intersection')) {
+      reason = found ? 'match' : 'missing';
+      skipped++;
+    } else if (unique && emitted.has(value)) {
+      reason = 'duplicate';
+      duplicates++;
+    } else {
+      if (unique) emitted.add(value);
+      values.push(value);
+    }
+    rows.push({line, value, reason});
+  }
+  return {values, rows, skipped, duplicates, a: a.length, b: b.length};
+}
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const fields = ['a','b','out'];
+const sample = {a:'00127\n00128\n00129\n00128\n127\n00130', b:'00128\n00130\n00131'};
+const labels = [...document.querySelectorAll('[data-en]')].map(el => [el, el.textContent]);
+let english = false, mode = 'a-b', page = 0, report = null;
+const say = (zh, en) => english ? en : zh;
+const amount = n => n.toLocaleString('en-US');
+const count = n => amount(n) + say(' 行', n === 1 ? ' row' : ' rows');
+const pageSize = 50;
+const source = () => mode === 'b-a' ? 'B' : 'A';
+const other = () => mode === 'b-a' ? 'A' : 'B';
+const isDemo = () => $('a').value === sample.a && $('b').value === sample.b;
+
+// Only draw visible line numbers, even for long pasted columns.
+function gutter(id, recount = false) {
+  const field = $(id), box = field.previousElementSibling;
+  if (recount) {
+    const total = field.value.split('\n').length;
+    box.dataset.total = total;
+    box.style.width = Math.max(42, String(total).length * 8 + 20) + 'px';
+  }
+  const top = field.scrollTop, start = Math.floor(top / 28);
+  const stop = Math.min(+box.dataset.total, start + Math.ceil(field.clientHeight / 28) + 2);
+  const lines = [];
+  for (let n = start + 1; n <= stop; n++) lines.push(n);
+  box.firstElementChild.textContent = lines.join('\n');
+  box.firstElementChild.style.transform = 'translateY(' + (start * 28 - top) + 'px)';
+}
+
+function describe() {
+  const isCommon = mode === 'intersection';
+  const prefix = isDemo() ? say('示例 · ', 'Example · ') : '';
+  $(source().toLowerCase() + 'h').textContent = prefix + say('原表 · 按此顺序输出', 'Source order');
+  $(other().toLowerCase() + 'h').textContent = prefix + (isCommon
+    ? say('对照表 · 只保留命中项', 'Keep matches')
+    : say('对照表 · 剔除命中项', 'Exclude matches'));
+  $('source').textContent = say(source() + ' 表行号', 'Line in ' + source());
+  for (const btn of document.querySelectorAll('.mode')) btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
+  for (const id of ['a','b']) {
+    const name = id.toUpperCase();
+    $(id + 'Clear').disabled = !$(id).value;
+    $(id + 'Clear').setAttribute('aria-label', say('清空列表 ' + name, 'Clear list ' + name));
+    $(id).placeholder = say('粘贴' + name + ' 列，每行一个编号', 'Paste list ' + name + ', one ID per line');
+  }
+  $('reset').disabled = !$('a').value && !$('b').value;
+}
+
+function stats() {
+  const holder = $('stats');
+  holder.replaceChildren();
+  if (!report) return;
+  if (!report.a && !report.b) {
+    holder.textContent = say('粘贴两列编号，或载入示例试一试。', 'Paste lists or load the example to start.');
+    return;
+  }
+  function item(label, n, final = false) {
+    if (holder.childElementCount) {
+      const sep = document.createElement('span');
+      sep.className = 'sep';
+      sep.textContent = '·';
+      holder.append(sep);
+    }
+    const el = document.createElement('span'), number = document.createElement('b');
+    el.textContent = label + ' ';
+    number.textContent = amount(n);
+    if (final) el.className = 'final';
+    el.append(number);
+    holder.append(el);
+  }
+  item(say(source() + ' 表有效行', 'Rows in ' + source()), report.rows.length);
+  item(mode === 'intersection' ? say('未命中', 'Not found') : say('匹配剔除', 'Matched'), report.skipped);
+  if ($('uniq').checked) item(say('重复剔除', 'Duplicates'), report.duplicates);
+  item(say('保留', 'Kept'), report.values.length, true);
+}
+
+function details() {
+  $('log').replaceChildren();
+  if (!report || !$('ledger').open) return;
+  const needle = $('filter').value.trim();
+  const excluded = $('excluded').checked;
+  const rows = !needle && !excluded ? report.rows : report.rows.filter(r =>
+    (!excluded || r.reason !== 'keep') && r.value.includes(needle));
+  const reasons = {
+    keep:say('保留', 'Kept'),
+    match:say('在 ' + other() + ' 表中出现', 'Found in ' + other()),
+    missing:say('未在 ' + other() + ' 表中出现', 'Missing from ' + other()),
+    duplicate:say('重复，已保留首次', 'Duplicate, first kept')
+  };
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  page = Math.max(0, Math.min(page, pages - 1));
+  const start = page * pageSize;
+  const fragment = document.createDocumentFragment();
+  for (const row of rows.slice(start, start + pageSize)) {
+    const tr = document.createElement('tr');
+    for (const value of [row.line, row.value, reasons[row.reason]]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.append(td);
+    }
+    tr.lastElementChild.className = row.reason === 'keep' ? 'yes' : 'no';
+    fragment.append(tr);
+  }
+  $('log').append(fragment);
+  $('page').textContent = rows.length ? count(rows.length) + ' · ' + (page + 1) + ' / ' + pages
+    : say('没有符合条件的行', 'No matching rows');
+  $('prev').disabled = page === 0;
+  $('next').disabled = page >= pages - 1;
+}
+
+function render(resetFilter = true) {
+  if (resetFilter) {
+    $('filter').value = '';
+    $('excluded').checked = false;
+    page = 0;
+  }
+  describe();
+  $('status').textContent = '';
+  $('alert').hidden = true;
+  $('alert').textContent = '';
+  for (const id of ['a','b']) {
+    $(id).removeAttribute('aria-invalid');
+    $(id).closest('.panel').classList.remove('invalid');
+  }
+  try {
+    report = compare($('a').value, $('b').value, {mode, unique:$('uniq').checked});
+  } catch (err) {
+    if (!['MULTI_COLUMN','UNSAFE_PREFIX'].includes(err.code)) throw err;
+    report = null;
+    const field = $(err.column.toLowerCase());
+    field.setAttribute('aria-invalid','true');
+    field.closest('.panel').classList.add('invalid');
+    const where = say(err.column + ' 表第 ' + err.line + ' 行', 'List ' + err.column + ', line ' + err.line);
+    $('alert').textContent = where + (err.code === 'MULTI_COLUMN'
+      ? say('含制表符。请只复制一列数据。', ' contains a tab. Paste only one column.')
+      : say('以 =、+、- 或 @ 开头。请检查后使用纯文本编号。', ' starts with =, +, - or @. Check the ID and use plain text.'));
+    $('alert').hidden = false;
+  }
+  for (const id of ['a','b']) $(id + 'n').textContent = report ? count(report[id]) : '—';
+  const n = report ? report.values.length : 0;
+  $('on').textContent = report ? count(n) : '—';
+  $('out').value = report ? report.values.join('\n') : '';
+  $('out').placeholder = !report ? say('请先修正输入', 'Check your input first')
+    : report.a || report.b ? say('没有需要保留的编号', 'No IDs to keep') : say('核对结果会显示在这里', 'Results appear here');
+  $('copy').disabled = $('save').disabled = !n;
+  if (report && !!report.a !== !!report.b) {
+    const empty = report.a ? 'B' : 'A';
+    $('status').textContent = say(empty + ' 表为空，当前按空表核对。', 'List ' + empty + ' is empty and is treated as such.');
+  }
+  $('ledger').hidden = !report;
+  for (const id of fields) gutter(id, true);
+  stats();
+  details();
+}
+
+function translate() {
+  document.documentElement.lang = say('zh-CN','en');
+  document.title = say('ListDiff · 双表核对','ListDiff · Compare two lists');
+  for (const [el, zh] of labels) el.textContent = say(zh, el.dataset.en);
+  $('lang').textContent = say('EN', '中文');
+  $('lang').lang = say('en','zh-CN');
+  $('lang').setAttribute('aria-label', say('Switch to English', '切换为中文'));
+  $('modes').setAttribute('aria-label', say('核对方式','Comparison mode'));
+  $('filter').placeholder = say('筛选明细中的编号','Filter details by ID');
+  $('filter').setAttribute('aria-label', $('filter').placeholder);
+  render(false);
+}
+
+for (const id of fields) $(id).addEventListener('scroll', () => gutter(id));
+window.addEventListener('resize', () => fields.forEach(id => gutter(id)));
+$('lang').onclick = () => { english = !english; translate(); };
+for (const btn of document.querySelectorAll('.mode')) {
+  btn.onclick = () => { mode = btn.dataset.mode; render(); };
+}
+$('uniq').onchange = () => render();
+for (const id of ['a','b']) {
+  $(id).oninput = () => render();
+  $(id + 'Clear').onclick = () => {
+    const name = id.toUpperCase();
+    if (!isDemo() && !confirm(say('清空列表 ' + name + '？', 'Clear list ' + name + '?'))) return;
+    $(id).value = '';
+    render();
+    $(id).focus();
+  };
+}
+function replaceLists(demo) {
+  if (($('a').value || $('b').value) && !isDemo() && !confirm(demo
+    ? say('载入示例会替换当前两列内容，继续吗？','Replace both lists with the example?')
+    : say('清空两张表的内容？','Clear both lists?'))) return;
+  for (const id of ['a','b']) $(id).value = demo ? sample[id] : '';
+  if (demo) {
+    mode = 'a-b';
+    $('uniq').checked = true;
+  }
+  render();
+}
+$('demo').onclick = () => replaceLists(true);
+$('reset').onclick = () => replaceLists(false);
+$('ledger').ontoggle = details;
+$('filter').oninput = $('excluded').onchange = () => { page = 0; details(); };
+function turnPage(delta) {
+  page += delta;
+  details();
+  $('ledger').scrollIntoView({block:'start'});
+}
+$('prev').onclick = () => turnPage(-1);
+$('next').onclick = () => turnPage(1);
+$('copy').onclick = async () => {
+  const text = $('out').value;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    if ($('out').value === text) $('status').textContent = say('结果已复制。','Results copied.');
+  } catch {
+    if ($('out').value !== text) return;
+    $('out').focus();
+    $('out').select();
+    $('status').textContent = say('浏览器未允许自动复制。结果已选中，请手动复制。','Clipboard access unavailable. Results selected for manual copying.');
+  }
+};
+$('save').onclick = () => {
+  if (!$('out').value) return;
+  const url = URL.createObjectURL(new Blob([$('out').value + '\n'], {type:'text/plain;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'listdiff-' + mode + '.txt';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+};
+translate();
+</script>
+</body>
+</html>
